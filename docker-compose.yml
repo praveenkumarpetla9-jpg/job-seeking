@@ -1,0 +1,9 @@
+services:
+  api:
+    build: ./api
+    env_file: .env
+    ports: ["8080:8080"]
+  ai-service:
+    build: ./ai-service
+    env_file: .env
+    ports: ["8000:8000"]
