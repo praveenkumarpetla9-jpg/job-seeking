@@ -1,0 +1,70 @@
+# Render Blueprint for Find Job. Place this file at the ROOT of your repo.
+# Dashboard: New + > Blueprint > pick the repo. Render will ask for every
+# variable marked `sync: false`. Fill those in when prompted.
+
+envVarGroups:
+  # Shared by the API and the AI service. Generated once, identical on both.
+  - name: find-job-shared
+    envVars:
+      - key: AI_SERVICE_TOKEN
+        generateValue: true
+
+services:
+  # ---------- AI service (FastAPI) ----------
+  - type: web
+    name: find-job-ai
+    runtime: docker
+    region: singapore
+    plan: free
+    dockerContext: ./ai-service
+    dockerfilePath: ./ai-service/Dockerfile
+    healthCheckPath: /health
+    envVars:
+      - fromGroup: find-job-shared
+      - key: PORT
+        value: "8000" # the Dockerfile starts uvicorn on 8000
+
+  # ---------- API (Express + Better Auth) ----------
+  - type: web
+    name: find-job-api
+    runtime: docker
+    region: singapore
+    plan: free
+    dockerContext: ./api
+    dockerfilePath: ./api/Dockerfile
+    healthCheckPath: /health
+    envVars:
+      - fromGroup: find-job-shared
+      - key: NODE_ENV
+        value: production # required: enables SameSite=None; Secure auth cookies
+      - key: DATABASE_URL
+        sync: false # Supabase *pooler* connection string
+      - key: DATABASE_SSL
+        value: "true"
+      - key: BETTER_AUTH_SECRET
+        generateValue: true
+      - key: BETTER_AUTH_URL
+        sync: false # https://<your-api>.onrender.com
+      - key: FRONTEND_URL
+        sync: false # https://<your-frontend>.onrender.com (no trailing slash)
+      - key: AI_SERVICE_URL
+        sync: false # https://<your-ai-service>.onrender.com
+      - key: RESEND_API_KEY
+        sync: false # optional, leave blank if unused
+
+  # ---------- Frontend (Vite static site) ----------
+  - type: web
+    name: find-job-web
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm install && npm run build
+    staticPublishPath: dist
+    envVars:
+      - key: VITE_API_URL
+        sync: false # https://<your-api>.onrender.com
+      - key: VITE_GA_MEASUREMENT_ID
+        sync: false # optional
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
